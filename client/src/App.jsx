@@ -185,14 +185,18 @@ function ProductCard({ product, add, wishlist, toggleWishlist, openDetails }) {
         <div className="price-row">
           <span className="price">{money(product.price)}</span>
         </div>
-        <span className="saving">
-          {product.name.toLowerCase().includes("ortho")
+        {(() => {
+          const productName = product.name.toLowerCase();
+          const productCategory = product.category.toLowerCase();
+          const collection = productName.includes("ortho") || productCategory.includes("ortho")
             ? "Ortho Amrit Collection"
-            : product.name.toLowerCase().includes("lungs") ||
-                product.name.toLowerCase().includes("फेफड़")
+            : productName.includes("lungs") || productName.includes("फेफड़") || productCategory.includes("lungs")
               ? "Amrit Lungs Care Collection"
-              : "King Kesari Collection"}
-        </span>
+              : productName.includes("king kesari") || productCategory.includes("king kesari")
+                ? "King Kesari Collection"
+                : "";
+          return collection ? <span className="saving">{collection}</span> : null;
+        })()}
         <div className="card-actions">
           <button
             className="add"
@@ -218,7 +222,14 @@ function ProductCard({ product, add, wishlist, toggleWishlist, openDetails }) {
   );
 }
 function ProductDetailsPage({ product, back, add, buyNow }) {
-  const details = productDetails(product);
+  const fallbackDetails = productDetails(product);
+  const details = {
+    ...fallbackDetails,
+    ingredients: product.ingredients || fallbackDetails.ingredients,
+    benefits: product.benefits?.length ? product.benefits : fallbackDetails.benefits,
+    usage: product.usage || fallbackDetails.usage,
+    precautions: product.precautions || fallbackDetails.precautions,
+  };
   return (
     <section className="product-page">
       <button className="back-button" onClick={back}>← वापस सभी उत्पादों पर जाएँ</button>
@@ -241,7 +252,7 @@ function ProductDetailsPage({ product, back, add, buyNow }) {
             <dt>Weight</dt><dd>{details.weight || product.weight}</dd>
             <dt>Usage</dt><dd>{details.usage}</dd>
             <dt>सावधानियाँ</dt><dd>{details.precautions}</dd>
-            <dt>Manufacturing</dt><dd>Made in India with care. Batch and expiry details are printed on the product pack.</dd>
+            <dt>Manufacturing</dt><dd>{product.manufacturing || "Made in India with care. Batch and expiry details are printed on the product pack."}</dd>
           </dl>
           <div className="detail-actions">
             <button className="add" onClick={() => add(product)}>ADD TO BAG</button>
@@ -471,9 +482,32 @@ function AdminPanel({ token, products, refresh, orders, notify }) {
     category: "",
     tag: "",
     description: "",
+    ingredients: "",
+    benefits: "",
+    usage: "",
+    precautions: "",
+    manufacturing: "",
     price: "",
     weight: "",
     image: "/assets/product1.jpeg",
+  });
+  const emptyForm = () => ({
+    name: "",
+    category: "",
+    tag: "",
+    description: "",
+    ingredients: "",
+    benefits: "",
+    usage: "",
+    precautions: "",
+    manufacturing: "",
+    price: "",
+    weight: "",
+    image: "/assets/product1.jpeg",
+  });
+  const formFromProduct = (product) => ({
+    ...product,
+    benefits: product.benefits?.join("\n") || "",
   });
   const save = async (event) => {
     event.preventDefault();
@@ -481,21 +515,18 @@ function AdminPanel({ token, products, refresh, orders, notify }) {
       const image = imageFile
         ? (await api.uploadImage(token, imageFile)).image
         : form.image;
-      const payload = { ...form, image, price: Number(form.price) };
+      const payload = {
+        ...form,
+        image,
+        price: Number(form.price),
+        benefits: form.benefits.split("\n").map((benefit) => benefit.trim()).filter(Boolean),
+      };
       editing
         ? await api.updateProduct(token, editing, payload)
         : await api.createProduct(token, payload);
       setEditing(null);
       setImageFile(null);
-      setForm({
-        name: "",
-        category: "",
-        tag: "",
-        description: "",
-        price: "",
-        weight: "",
-        image: "/assets/product1.jpeg",
-      });
+      setForm(emptyForm());
       await refresh();
       notify("Product saved");
     } catch (err) {
@@ -514,15 +545,7 @@ function AdminPanel({ token, products, refresh, orders, notify }) {
           onClick={() => {
             setEditing(null);
             setImageFile(null);
-            setForm({
-              name: "",
-              category: "",
-              tag: "",
-              description: "",
-              price: "",
-              weight: "",
-              image: "/assets/product1.jpeg",
-            });
+            setForm(emptyForm());
           }}
         >
           NEW PRODUCT
@@ -554,6 +577,36 @@ function AdminPanel({ token, products, refresh, orders, notify }) {
             value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
           />
+          <textarea
+            rows="4"
+            placeholder="Ingredients"
+            value={form.ingredients}
+            onChange={(e) => setForm({ ...form, ingredients: e.target.value })}
+          />
+          <textarea
+            rows="5"
+            placeholder="Benefits (one per line)"
+            value={form.benefits}
+            onChange={(e) => setForm({ ...form, benefits: e.target.value })}
+          />
+          <textarea
+            rows="3"
+            placeholder="Usage"
+            value={form.usage}
+            onChange={(e) => setForm({ ...form, usage: e.target.value })}
+          />
+          <textarea
+            rows="3"
+            placeholder="Precautions"
+            value={form.precautions}
+            onChange={(e) => setForm({ ...form, precautions: e.target.value })}
+          />
+          <textarea
+            rows="3"
+            placeholder="Manufacturing details"
+            value={form.manufacturing}
+            onChange={(e) => setForm({ ...form, manufacturing: e.target.value })}
+          />
           <label className="file-field">
             Product image
             <input
@@ -578,7 +631,7 @@ function AdminPanel({ token, products, refresh, orders, notify }) {
                 onClick={() => {
                   setEditing(product._id);
                   setImageFile(null);
-                  setForm(product);
+                  setForm(formFromProduct(product));
                 }}
               >
                 Edit
